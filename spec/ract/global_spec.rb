@@ -101,14 +101,31 @@ RSpec.describe 'ract/global' do
   end
 end
 
-RSpec.describe 'include Ract' do
+RSpec.describe 'include Ract::Async' do
   it 'does not hide the constants of the app' do
     output = Script.run(<<~RUBY)
       class Task; end
-      class Report; include Ract; def names = [Task, defined?(Chan), defined?(NAME)]; end
+      class Report; include Ract::Async; def names = [Task, defined?(Chan), defined?(NAME)]; end
       p Report.new.names
     RUBY
 
     expect(output).to eq("[Task, nil, nil]\n")
+  end
+
+  it 'is the only way: include Ract tells what to use' do
+    expect { Class.new { include Ract } }.to raise_error(Ract::Error, /use include Ract::Async/)
+  end
+
+  it 'works in a module that a class includes' do
+    rates = Module.new do
+      include Ract::Async
+
+      def double = go { 2 * 2 }
+      async def rate = :rate
+    end
+
+    quote = Class.new { include rates }.new
+
+    expect([quote.double.value, quote.rate.value]).to eq([4, :rate])
   end
 end

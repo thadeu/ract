@@ -24,7 +24,7 @@ RSpec.describe 'go' do
     end
 
     it 'works at the top level, and next to the module' do
-      expect(Script.run('include Ract; puts ract { 6 * 7 }.value; p Ract')).to eq("42\nRact\n")
+      expect(Script.run('include Ract::Async; puts ract { 6 * 7 }.value; p Ract')).to eq("42\nRact\n")
     end
   end
 
@@ -98,7 +98,7 @@ RSpec.describe 'go' do
 
     it 'reads a class as self' do
       report = Class.new do
-        include Ract
+        include Ract::Async
 
         def self.run = go { double(4) }
         def self.double(value) = value * 2
@@ -201,14 +201,14 @@ RSpec.describe 'go' do
     end
 
     it 'names the class of an object that cannot be copied' do
-      stub_const('Logbook', Class.new { include Ract; def initialize = @out = $stdout; def run = go { @out } })
+      stub_const('Logbook', Class.new { include Ract::Async; def initialize = @out = $stdout; def run = go { @out } })
 
       expect { Logbook.new.run }.to raise_error(Ract::IsolationError, /cannot copy self \(Logbook\)/)
     end
 
     it 'does not copy self when the block does not use it' do
       stub_const('Logbook', Class.new do
-        include Ract; def initialize = @out = $stdout
+        include Ract::Async; def initialize = @out = $stdout
 
         def run(value)
           go { value + 1 }

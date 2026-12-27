@@ -10,6 +10,6 @@ A new gem, made to write Ruby as simply as Go. Nothing of 0.3 was kept, except `
 - `Ract.all(tasks, timeout: 5)`, `task.value(timeout: 5)`.
 - `Ract.make(:chan)`, `Ract.make(:wait_group)`, `Ract.select` and `defer`.
 - An error of a task goes to stderr, as with a Ruby thread, and `value` raises it.
-- `include Ract` in each class that uses it, or `require 'ract/global'` for every class. Without it, the gem adds nothing to `Object`.
+- `include Ract::Async` in each class that uses it, or `require 'ract/global'` for every class. Without it, the gem adds nothing to `Object`.
 - Rails: `async def` keeps `Current`, the time zone and the locale, and gives the connection back.
 - Removed: `Ract { }`, `Ract.new`, `then`, `rescue`, `catch`, `await`, `Ract.all_settled`, `Ract.resolve`, `Ract.reject` and `Ract.configure`.

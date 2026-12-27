@@ -10,7 +10,7 @@ module Script
 end
 
 class Shop
-  include Ract
+  include Ract::Async
 
   attr_reader :sold
 

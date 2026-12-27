@@ -16,7 +16,7 @@ module Work
   LOG = '{"id":1,"user":{"name":"Ana","tags":["a","b"]},"total":12.5}'
 
   class Api
-    include Ract
+    include Ract::Async
 
     async def get(time) = Work.wait(time)
   end

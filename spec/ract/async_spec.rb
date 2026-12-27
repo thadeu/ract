@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe 'async def' do
-  def build(&) = Class.new { include Ract }.tap { |klass| klass.class_eval(&) }
+  def build(&) = Class.new { include Ract::Async }.tap { |klass| klass.class_eval(&) }
 
   it 'returns a task and does not hold the caller' do
     klass = build { async def slow = sleep(0.3) && :done }
@@ -72,7 +72,7 @@ RSpec.describe 'async def' do
   it 'works in class << self' do
     klass = Class.new do
       class << self
-        include Ract
+        include Ract::Async
 
         async def find = :found
       end
@@ -83,7 +83,7 @@ RSpec.describe 'async def' do
 
   it 'works in a module that other classes include' do
     mod = Module.new do
-      include Ract
+      include Ract::Async
 
       async def name = self.class.superclass
     end
@@ -198,7 +198,7 @@ RSpec.describe 'async def' do
   it 'calls the method_added of the class' do
     names = []
     klass = Class.new do
-      include Ract
+      include Ract::Async
 
       define_singleton_method(:method_added) { |name| names << name; super(name) }
       async def work = 1
@@ -210,7 +210,7 @@ RSpec.describe 'async def' do
 
   it 'knows a private method from the class method with the same name' do
     klass = Class.new do
-      include Ract
+      include Ract::Async
 
       def self.load = :class
       def run = load.value
@@ -223,7 +223,7 @@ RSpec.describe 'async def' do
     expect([klass.load, klass.new.run]).to eq([:class, :instance])
   end
 
-  it 'adds nothing to the classes that do not include Ract' do
+  it 'adds nothing to the classes that do not include Ract::Async' do
     expect([Object.new.respond_to?(:go, true), Class.new.respond_to?(:async, true)]).to eq([false, false])
   end
 end

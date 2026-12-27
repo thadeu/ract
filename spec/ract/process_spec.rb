@@ -76,7 +76,7 @@ RSpec.describe 'the process' do
 
   it 'works at the top level of a script' do
     output = Script.run(<<~RUBY)
-      include Ract
+      include Ract::Async
       def double(value) = value * 2
       async def triple(value) = value * 3
       print Ract.all(go { double(2) }, triple(2))

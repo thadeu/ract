@@ -16,7 +16,7 @@ RSpec.describe 'Action Cable' do
 
   let(:import) do
     Class.new do
-      include Ract
+      include Ract::Async
 
       def initialize(id) = @id = id
 

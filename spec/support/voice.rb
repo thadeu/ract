@@ -2,7 +2,7 @@
 
 # A voice server in small. Each sentence becomes sound (PCM, 16 bits) in parallel, and the parts go out in order.
 class Voice
-  include Ract
+  include Ract::Async
 
   class Busy < StandardError
   end

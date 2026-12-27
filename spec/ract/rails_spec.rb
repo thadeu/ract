@@ -33,7 +33,7 @@ RSpec.describe 'Rails' do
 
   let(:page) do
     Class.new do
-      include Ract
+      include Ract::Async
 
       async def total = Order.sum(:total)
       async def user = Current.user

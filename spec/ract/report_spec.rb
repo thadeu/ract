@@ -23,7 +23,7 @@ RSpec.describe 'an error that nobody waits for' do
 
   it 'is seen in async def and in a wait group too' do
     output = Script.run(<<~RUBY)
-      include Ract
+      include Ract::Async
       async def rates = raise('no rates')
 
       rates

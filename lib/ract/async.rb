@@ -1,8 +1,20 @@
 # frozen_string_literal: true
 
 module Ract
-  # What `include Ract` adds to the instances and to the class.
-  module Words
+  # Gives a class the words `go`, `ract` and `defer`, and `async def`.
+  #
+  #   class Report
+  #     include Ract::Async
+  #   end
+  module Async
+    def self.included(base)
+      return base.extend(self, AsyncDef) unless base == Object
+
+      # At the top level, every class and every module gets them, and `async def` is called on main.
+      Module.include(AsyncDef)
+      TOPLEVEL_BINDING.receiver.define_singleton_method(:async) { |name| Object.__send__(:async, name) }
+    end
+
     private
 
     def go(&) = Ract.go(&)
@@ -11,8 +23,8 @@ module Ract
     def defer(&block) = Scope.defer(block)
   end
 
-  # What `include Ract` adds to the class: `async def`.
-  module Async
+  # What makes `async def` work in the body of a class. It stays out of Async, whose constants every class would see.
+  module AsyncDef
     private
 
     # Makes the method run in the background and return a Task.

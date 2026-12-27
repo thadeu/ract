@@ -7,7 +7,7 @@ RSpec.describe 'jobs' do
   it 'uses go in perform, and gives the error to Sidekiq' do
     stub_const('SalesJob', Class.new do
       include Sidekiq::Job
-      include Ract
+      include Ract::Async
 
       def perform(rows) = Ract.all(rows.map { |row| go { total(row) } }).sum
       def total(row) = row.split(',').sum { |price| Integer(price) }
@@ -21,7 +21,7 @@ RSpec.describe 'jobs' do
     build = lambda do
       Class.new do
         include Sidekiq::Job
-        include Ract
+        include Ract::Async
 
         async def perform = 1
       end
@@ -33,7 +33,7 @@ RSpec.describe 'jobs' do
   it 'refuses async def perform in Active Job' do
     build = lambda do
       Class.new(ActiveJob::Base) do
-        include Ract
+        include Ract::Async
 
         async def perform = 1
       end
@@ -44,7 +44,7 @@ RSpec.describe 'jobs' do
 
   it 'accepts async def perform outside a job' do
     klass = Class.new do
-      include Ract
+      include Ract::Async
 
       async def perform = 1
     end

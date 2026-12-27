@@ -11,7 +11,7 @@ Go in Ruby: parallel blocks, background methods, chans, wait groups and select. 
 
 ```ruby
 class SalesReport
-  include Ract
+  include Ract::Async
 
   def initialize(folder) = @folder = folder
 
@@ -45,7 +45,7 @@ end
 ```
 
 It is optional. In a script, use `require 'ract/global'`. The words are private methods of `Object`, so a method or a
-column of yours with the same name wins. In a gem, prefer `include Ract`, which changes only your class.
+column of yours with the same name wins. In a gem, prefer `include Ract::Async`, which changes only your class.
 
 ## Table of contents
 
@@ -134,7 +134,8 @@ bundle add ract
 Both start at once and return a task. `task.value` waits for it and returns the value. `Ract.all` does it for many tasks,
 in order, and `Ract.take` is the same method.
 
-`include Ract` gives both words to a class, and [`ract/global`](#every-class-without-include) to all of them. In a script, or anywhere else, write `Ract.go { }`.
+`include Ract::Async` gives a class the words `go`, `ract` and `defer`, and `async def`. [`ract/global`](#every-class-without-include)
+gives them to every class. `Ract.go`, `Ract.all`, `Ract.make` and `Ract.select` need no include.
 
 ## go
 
@@ -157,7 +158,7 @@ One big list, cut into pieces:
 
 ```ruby
 class Prices
-  include Ract
+  include Ract::Async
 
   def initialize(tax) = @tax = tax
 
@@ -198,7 +199,7 @@ The method starts when you call it, and gives a task at once:
 
 ```ruby
 class Shipping
-  include Ract
+  include Ract::Async
 
   CARRIERS = %w[correios jadlog loggi].freeze
 
@@ -389,7 +390,7 @@ A chan with two places is a limit of two. Each task takes a place, and `defer` g
 
 ```ruby
 class Backup
-  include Ract
+  include Ract::Async
 
   def initialize(files) = @files = files
 
@@ -476,7 +477,7 @@ before, send plain values, and save after.
 
 ```ruby
 class CustomerPage
-  include Ract
+  include Ract::Async
 
   def initialize(customer) = @customer = customer
 
@@ -556,7 +557,7 @@ record.
 
 ```ruby
 class Import
-  include Ract
+  include Ract::Async
 
   def initialize(id) = @id = id
 
@@ -596,7 +597,7 @@ work.
 ```ruby
 class WaveformsJob
   include Sidekiq::Job
-  include Ract
+  include Ract::Async
 
   def perform(album_id)
     songs = Song.where(album_id:, peaks: nil).to_a
@@ -617,7 +618,7 @@ For long lists, save each song when it is done. The retry then does only what is
 ```ruby
 class WaveformsJob
   include Sidekiq::Job
-  include Ract
+  include Ract::Async
 
   CORES = 4
 

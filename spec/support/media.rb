@@ -6,7 +6,7 @@ require 'open3'
 
 # A media library in small: it downloads songs, and makes the waveform and the audio copy of each one with a command.
 class Media
-  include Ract
+  include Ract::Async
 
   BARS = 16
 

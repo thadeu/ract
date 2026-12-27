@@ -10,12 +10,12 @@ require 'ract/broker/server'
 require 'ract/chan'
 require 'ract/wait_group'
 require 'ract/select'
-require 'ract/words'
+require 'ract/async'
 
 # Go in Ruby: parallel blocks, background methods, chans and select.
 #
 #   class Report
-#     include Ract
+#     include Ract::Async
 #
 #     def totals = Ract.all((1..12).map { |month| go { total(month) } })
 #
@@ -89,14 +89,8 @@ module Ract
 
     private
 
-    # Adds only the words, and not Ract itself: its constants, as Ract::Task, would hide the ones of the app.
     def append_features(base)
-      base.include(Words)
-      return base.extend(Words, Async) unless base == Object
-
-      # At the top level, every class and every module gets them, and `async def` is called on main.
-      Module.include(Async)
-      TOPLEVEL_BINDING.receiver.define_singleton_method(:async) { |name| Object.__send__(:async, name) }
+      raise Error, "#{base}: use include Ract::Async"
     end
 
     def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)

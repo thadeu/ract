@@ -5,7 +5,7 @@ RSpec.describe 'defer' do
 
   def entries = collect(log.close)
 
-  def build(&) = Class.new { include Ract }.tap { |klass| klass.class_eval(&) }
+  def build(&) = Class.new { include Ract::Async }.tap { |klass| klass.class_eval(&) }
 
   it 'runs at the end, the last one first, as in Go' do
     klass = build do
