@@ -42,6 +42,7 @@ Twelve files, as many at the same time as you have cores, and the totals come ba
 - [Chans](#chans)
   - [Get results as they are ready](#get-results-as-they-are-ready)
   - [A pool of workers](#a-pool-of-workers)
+  - [Keep the order](#keep-the-order)
   - [A pipeline](#a-pipeline)
 - [Wait groups](#wait-groups)
   - [Limit how many run together](#limit-how-many-run-together)
@@ -55,6 +56,9 @@ Twelve files, as many at the same time as you have cores, and the totals come ba
   - [One job, many songs](#one-job-many-songs)
   - [Save each result as it is ready](#save-each-result-as-it-is-ready)
   - [How many jobs together](#how-many-jobs-together)
+- [Benchmarks](#benchmarks)
+  - [Ruby, threads and Ract](#ruby-threads-and-ract)
+  - [Reading JSON, next to Go](#reading-json-next-to-go)
 - [Go and Ract](#go-and-ract)
 - [Good to know](#good-to-know)
 - [Release](#release)
@@ -86,9 +90,11 @@ How much faster? Sixteen waveforms of a four-minute song, only the math in Ruby,
 
 | | Time |
 |---|---|
-| One by one | 1.12 s |
-| `Thread.new` | 1.10 s |
-| `go` | 0.37 s |
+| One by one | 1148 ms |
+| `Thread.new` | 1143 ms |
+| `go` | 333 ms |
+
+See [the other benchmarks](#benchmarks), with the cases where it does not help.
 
 **When you do not need it:** when the slow part is SQL, HTTP or a command such as `ffmpeg`, threads are enough. Then
 `async def` is a short way to write them, and `go` gives little more.
@@ -283,6 +289,35 @@ p results.each.sort # [0, 1, 4, 9, 16, 25, 36, 49, 64, 81]
 
 Here `results` has room for every value. With less room, take the results while the workers run, as
 [here](#wait-group-and-chan-together): workers that wait for room never end.
+
+### Keep the order
+
+A chan gives the values in the order they were sent, and parallel workers end in any order. `Ract.all` puts them back in
+order, but only at the end. To use them in order while the others run, send the position too:
+
+```ruby
+files = Dir['logs/*.log'].sort
+jobs  = Ract.make(:chan, files.size)
+pages = Ract.make(:chan, files.size)
+
+files.each_with_index { |file, position| jobs << [position, file] }
+jobs.close
+
+4.times { Ract.go { jobs.each { |position, file| pages << [position, File.read(file).upcase] } } }
+
+waiting = {}
+turn    = 0
+
+files.size.times do
+  position, page = pages.take
+  waiting[position] = page
+
+  while (ready = waiting.delete(turn))
+    puts ready
+    turn += 1
+  end
+end
+```
 
 ### A pipeline
 
@@ -621,6 +656,47 @@ end
 ```
 
 And in the job, `sidekiq_options queue: 'cpu'`.
+
+## Benchmarks
+
+Ruby 4.1.0 with YJIT, 4 cores, Linux. Run them on your machine: the numbers change with the cores.
+
+### Ruby, threads and Ract
+
+| | Ruby | Threads | Ract |
+|---|---|---|---|
+| 16 waveforms, math in Ruby | 1148 ms | 1143 ms | 333 ms |
+| JSON, 8 × 40,000 lines | 341 ms | 329 ms | 92 ms |
+| SHA256 of 8 files of 40 MB | 1484 ms | 1785 ms | 442 ms |
+| 20 requests of 50 ms | 1004 ms | 52 ms | 53 ms |
+| 400 jobs of 1 ms, 4 workers | 379 ms | 387 ms | 122 ms |
+| 2,000 tiny jobs | 0.2 ms | 238 ms | 293 ms |
+
+- **Math and parsing**: Ract uses every core, and threads take the same time as plain Ruby.
+- **Waiting**: threads and `async def`, which is a thread, are equal.
+- **Tiny jobs**: starting a thread or a `go` costs far more than the work. Use plain Ruby.
+
+`ruby bench/compare.rb`
+
+### Reading JSON, next to Go
+
+8 files with 40,000 customers each. Memory is the peak of the whole process, with one round.
+
+| | Time | Memory |
+|---|---|---|
+| Ruby | 352 ms | 68 MB |
+| Ruby, threads | 391 ms | 85 MB |
+| **Ruby, Ract** | **246 ms** | **128 MB** |
+| Go, `map[string]any` | 1427 ms | 82 MB |
+| Go, `map[string]any`, goroutines | 505 ms | 405 MB |
+| Go, struct | 744 ms | 44 MB |
+| Go, struct, goroutines | 222 ms | 186 MB |
+
+`JSON.parse` gives hashes, as `map[string]any` does: there, Ract takes half the time of the goroutines and a third of
+the memory. With a struct, Go is a little faster, and Ract still uses less memory. This is `encoding/json` of Go 1.27
+against the C parser of Ruby. For math in the language itself, Go is much faster than Ruby.
+
+`ruby bench/json/run.rb`
 
 ## Go and Ract
 
