@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0
+## 1.0.0 (2026-12-27)
 
 A new gem, made to write Ruby as simply as Go. Nothing of 0.3 was kept, except `async def` and `Ract.all`/`Ract.take`.
 
