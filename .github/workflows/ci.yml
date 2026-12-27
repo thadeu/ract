@@ -12,22 +12,14 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    container: ruby:4.1-rc
 
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/cache@v4
+      - uses: ruby/setup-ruby@v1
         with:
-          path: vendor/bundle
-          key: gems-4.1-${{ hashFiles('Gemfile', 'ract.gemspec') }}
-
-      - name: Install the gems
-        run: bundle install --jobs 4
-        env:
-          BUNDLE_PATH: vendor/bundle
+          ruby-version: '4.1.0'
+          bundler-cache: true
 
       - name: Run RSpec
         run: bundle exec rspec
-        env:
-          BUNDLE_PATH: vendor/bundle
