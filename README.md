@@ -28,7 +28,70 @@ class SalesReport
 end
 ```
 
-Twelve files, one per core at the same time, and the totals come back in order.
+Twelve files, as many at the same time as you have cores, and the totals come back in order.
+
+## Table of contents
+
+- [Why?](#why)
+- [Install](#install)
+- [Two words to start](#two-words-to-start)
+- [go](#go)
+  - [What a `go` block sees](#what-a-go-block-sees)
+- [async def](#async-def)
+- [Errors and timeouts](#errors-and-timeouts)
+- [Chans](#chans)
+  - [Get results as they are ready](#get-results-as-they-are-ready)
+  - [A pool of workers](#a-pool-of-workers)
+  - [A pipeline](#a-pipeline)
+- [Wait groups](#wait-groups)
+  - [Limit how many run together](#limit-how-many-run-together)
+  - [Wait group and chan together](#wait-group-and-chan-together)
+- [Select](#select)
+- [Rails](#rails)
+  - [A page with many slow sources](#a-page-with-many-slow-sources)
+  - [Waveforms on every core](#waveforms-on-every-core)
+  - [Live views](#live-views)
+- [Sidekiq](#sidekiq)
+  - [One job, many songs](#one-job-many-songs)
+  - [Save each result as it is ready](#save-each-result-as-it-is-ready)
+  - [How many jobs together](#how-many-jobs-together)
+- [Go and Ract](#go-and-ract)
+- [Good to know](#good-to-know)
+- [Release](#release)
+
+## Why?
+
+**Threads do not make Ruby compute faster.** In a Ruby process, only one thread runs Ruby code at a time. Threads are
+great to wait for a database or an API, but four of them still use one core to parse a file. The usual answer is more
+processes, and each one loads the whole app again.
+
+**Ractors use every core, but they are hard to write.** The block of a `Ractor.new` sees nothing from outside, not even
+`self`, so everything goes in by hand:
+
+```ruby
+Ractor.new(@folder, month) { |folder, month| SalesReport.new(folder).total(month) }
+```
+
+**Go made this simple.** You write `go` before a call and it runs in parallel. A chan carries the values, and a wait group
+waits for the end. Ract brings those words to Ruby, on top of Ractors:
+
+```ruby
+go { total(month) }
+```
+
+The block sees your variables and your methods, and the errors come back to you.
+
+How much faster? Sixteen waveforms of a four-minute song, only the math in Ruby, on a machine with 4 cores and YJIT
+([the code](#waveforms-on-every-core)):
+
+| | Time |
+|---|---|
+| One by one | 1.12 s |
+| `Thread.new` | 1.10 s |
+| `go` | 0.37 s |
+
+**When you do not need it:** when the slow part is SQL, HTTP or a command such as `ffmpeg`, threads are enough. Then
+`async def` is a short way to write them, and `go` gives little more.
 
 ## Install
 
@@ -45,8 +108,70 @@ bundle add ract
 | `go { }`, or `ract { }` | a Ractor, in parallel | **compute**: parse, count, hash, resize |
 | `async def` | a Thread, in the background | **wait**: HTTP, database, files |
 
-Both start at once and return a task. `task.value` waits for it and returns the value, or raises the original error.
-`Ract.all` does it for many tasks, in order. `Ract.take` is the same method.
+Both start at once and return a task. `task.value` waits for it and returns the value. `Ract.all` does it for many tasks,
+in order, and `Ract.take` is the same method.
+
+`include Ract` gives both words to a class. In a script, or anywhere else, write `Ract.go { }`.
+
+## go
+
+Start the work, do something else, and ask for the value later:
+
+```ruby
+digest = Ract.go { Digest::SHA256.file('backup.tar').hexdigest }
+
+puts 'this line does not wait'
+puts digest.value
+```
+
+Many values, in the order of the list:
+
+```ruby
+lines = Ract.all(Dir['logs/*.log'].sort.map { |file| Ract.go { File.foreach(file).count } })
+```
+
+One big list, cut into pieces:
+
+```ruby
+class Prices
+  include Ract
+
+  def initialize(tax) = @tax = tax
+
+  def total(items)
+    pieces = items.each_slice(50_000).map { |piece| go { piece.sum { |price| with_tax(price) } } }
+
+    Ract.all(pieces).sum
+  end
+
+  private
+
+  def with_tax(price) = (price * @tax).round
+end
+```
+
+Each `go` costs about a tenth of a millisecond, plus the copy of what it reads. So cut the work into big pieces, and never
+use one `go` for each item of a long list.
+
+### What a `go` block sees
+
+The block reads local variables, `@variables` and methods, without passing anything by hand. It gets a **frozen copy** of them.
+
+| Inside `go` | What happens |
+|---|---|
+| Read a `@variable`, a local variable or call a method | works |
+| Change a `@variable` or a list from outside | `FrozenError`: return the value instead |
+| Use an object that holds a file, a socket or a database record | `Ract::IsolationError`, which names the variable |
+| Use a variable that changes after it is set (`n += 1`) | `Ract::IsolationError`: copy it first, `value = n` |
+| Use a constant that is not frozen all the way down | `Ractor::IsolationError`: freeze it. For strings, `# frozen_string_literal: true` is enough |
+| Use ActiveRecord | does not work: use `async def` |
+| Use the task of another `go` | `Ract::IsolationError`: use a chan or a wait group |
+
+The whole object is copied when the block uses a `@variable` or a method of it. Use `go` in small classes.
+
+## async def
+
+The method starts when you call it, and gives a task at once:
 
 ```ruby
 class Shipping
@@ -68,96 +193,196 @@ class Shipping
 end
 ```
 
+Three requests take the time of the slowest one.
+
+- It works with `private`, with `def self.` and with blocks. Inside a subclass, `super` returns a task.
+- Each call starts a thread. For thousands of calls, [limit how many run together](#limit-how-many-run-together).
+
+## Errors and timeouts
+
+`value` and `Ract.all` raise the original error:
+
+```ruby
+task = Ract.go { Integer('ten') }
+
+begin
+  task.value
+rescue ArgumentError => e
+  puts e.message # invalid value for Integer(): "ten"
+end
+```
+
+- The error also goes to stderr at once, as with a Ruby thread, so you see it even when nobody calls `value`.
+  `Thread.report_on_exception = false` turns the message off.
 - `Ract.all(tasks, timeout: 5)` and `task.value(timeout: 5)` raise `Ract::TimeoutError`. The work itself goes on.
-- An error of a task goes to stderr at once, as with a Ruby thread, and `value` raises it. `Thread.report_on_exception = false`
-  turns the message off.
-- `async def` works with `private`, with `def self.` and with blocks. Inside a subclass, `super` returns a task.
-- Each `async def` call starts a thread. For thousands of calls, [limit how many run together](#limit-how-many-run-together).
 
-## What a `go` block sees
+`defer` runs at the end of the `go` or of the `async def`, even after an error. The last one runs first:
 
-The block reads local variables, `@variables` and methods, without passing anything by hand. It gets a **frozen copy** of them.
+```ruby
+go do
+  folder = Dir.mktmpdir
+  defer { FileUtils.rm_rf(folder) }
 
-| Inside `go` | What happens |
-|---|---|
-| Read a `@variable`, a local variable or call a method | works |
-| Change a `@variable` or a list from outside | `FrozenError`: return the value instead |
-| Use an object that holds a file, a socket or a database record | `Ract::IsolationError`, which names the variable |
-| Use a variable that changes after it is set (`n += 1`) | `Ract::IsolationError`: copy it first, `value = n` |
-| Use a constant that is not frozen all the way down | `Ractor::IsolationError`: freeze it. For strings, `# frozen_string_literal: true` is enough |
-| Use ActiveRecord | does not work: use `async def` |
-
-The whole object is copied when the block uses a `@variable` or a method of it. Use `go` in small classes.
-
-## Go and Ract
-
-| Go | Ract |
-|---|---|
-| `go f(x)` | `go { f(x) }` |
-| `ch := make(chan int)` | `ch = Ract.make(:chan)` |
-| `make(chan int, 100)` | `Ract.make(:chan, 100)` |
-| `ch <- v` | `ch << v` |
-| `v := <-ch` | `v = ch.take` |
-| `v, ok := <-ch` | `v, ok = ch.receive` |
-| `for v := range ch` | `ch.each { \|v\| ... }` |
-| `close(ch)`, `len(ch)`, `cap(ch)` | `ch.close`, `ch.len`, `ch.cap` |
-| `var wg sync.WaitGroup` | `wg = Ract.make(:wait_group)` |
-| `wg.Go(f)`, `Add`, `Done`, `Wait` | `wg.go { ... }`, `wg.add`, `wg.done`, `wg.wait` |
-| `defer f()` | `defer { ... }` |
-| `select` | `Ract.select` |
+  convert(folder)
+end
+```
 
 ## Chans
+
+A chan carries values from one task to another. As in Go, `<<` waits until there is room or someone to take the value,
+and a send to a closed chan raises `Ract::Closed`. A value sent is copied.
+
+```ruby
+ch = Ract.make(:chan)
+
+Ract.go { ch << 'ping' }
+
+puts ch.take # ping
+```
+
+`Ract.make(:chan, 100)` has room for 100 values before a send waits.
+
+### Get results as they are ready
+
+`Ract.all` waits for everything. With a chan, the fast ones do not wait for the slow ones:
+
+```ruby
+files   = Dir['logs/*.log']
+results = Ract.make(:chan, files.size)
+
+files.each do |file|
+  Ract.go { results << [file, File.foreach(file).count] }
+end
+
+files.size.times do
+  file, lines = results.take
+  puts "#{file}: #{lines}"
+end
+```
+
+### A pool of workers
+
+Four workers share one list of jobs. `each` ends when the chan is closed and empty:
 
 ```ruby
 jobs    = Ract.make(:chan, 100)
 results = Ract.make(:chan, 100)
 
 workers = 4.times.map do
-  Ract.go { jobs.each { |job| results << (job * 2) } }
+  Ract.go { jobs.each { |number| results << (number**2) } }
 end
 
-10.times { |job| jobs << job }
+10.times { |number| jobs << number }
 jobs.close
 
 Ract.all(workers)
 results.close
 
-results.each { |result| puts result }
+p results.each.sort # [0, 1, 4, 9, 16, 25, 36, 49, 64, 81]
 ```
 
-As in Go, a send waits until there is room or someone to take the value, and a send to a closed chan raises
-`Ract::Closed`. A value sent is copied.
+Here `results` has room for every value. With less room, take the results while the workers run, as
+[here](#wait-group-and-chan-together): workers that wait for room never end.
+
+### A pipeline
+
+Each step works while the next one is busy. The small chans keep the memory low: a fast step waits for a slow one.
+
+```ruby
+lines  = Ract.make(:chan, 10)
+orders = Ract.make(:chan, 10)
+
+Ract.go do
+  File.foreach('orders.jsonl').each_slice(1_000) { |slice| lines << slice }
+  lines.close
+end
+
+parsers = Ract.make(:wait_group)
+
+3.times do
+  parsers.go { lines.each { |slice| orders << slice.map { |line| JSON.parse(line) } } }
+end
+
+Ract.go do
+  parsers.wait
+ensure
+  orders.close
+end
+
+total = orders.each.sum { |slice| slice.sum { |order| order['total'] } }
+```
+
+Send slices, not single lines: each message costs tens of microseconds.
 
 ## Wait groups
+
+A wait group waits for many tasks when you do not need their values:
 
 ```ruby
 wg = Ract.make(:wait_group)
 
-files.each do |file|
-  wg.go { Thumbnail.call(file) }
+Dir['logs/*.log'].each do |file|
+  wg.go { Zlib::GzipWriter.open("#{file}.gz") { |gz| gz.write(File.binread(file)) } }
 end
 
 wg.wait
+puts 'every file is ready'
 ```
 
 When one fails, the others finish, and then `wait` raises the first error.
 
 ### Limit how many run together
 
+A chan with two places is a limit of two. Each task takes a place, and `defer` gives it back, even after an error:
+
 ```ruby
-slots = Ract.make(:chan, 2)
+class Backup
+  include Ract
 
-files.each do |file|
-  wg.go do
-    slots << true
-    defer { slots.take }
+  def initialize(files) = @files = files
 
-    process(file)
+  def run
+    wg    = Ract.make(:wait_group)
+    slots = Ract.make(:chan, 2)
+
+    @files.each do |file|
+      wg.go do
+        slots << true
+        defer { slots.take }
+
+        compress(file)
+      end
+    end
+
+    wg.wait
   end
+
+  def compress(file) = Zlib::GzipWriter.open("#{file}.gz") { |gz| gz.write(File.binread(file)) }
 end
 ```
 
-`defer` runs at the end of the `go` or of the `async def`, even after an error, the last one first.
+### Wait group and chan together
+
+The classic Go shape: many tasks send, and one more closes the chan when all of them end.
+
+```ruby
+wg    = Ract.make(:wait_group)
+words = Ract.make(:chan, 10)
+
+Dir['logs/*.log'].each do |file|
+  wg.go { words << File.read(file).scan(/\w+/).tally }
+end
+
+Ract.go do
+  wg.wait
+ensure
+  words.close
+end
+
+totals = words.each.reduce { |all, count| all.merge(count) { |_, a, b| a + b } }
+```
+
+The `ensure` closes the chan even when a task fails. Without it, `each` would wait forever.
 
 ## Select
 
@@ -192,6 +417,11 @@ end
 
 ## Rails
 
+Use `async def` for what waits and `go` for what computes. **ActiveRecord does not work inside `go`**: read the records
+before, send plain values, and save after.
+
+### A page with many slow sources
+
 ```ruby
 class CustomerPage
   include Ract
@@ -214,6 +444,59 @@ end
 
 Each `async def` keeps the `Current` attributes, the time zone and the locale of the caller, and gives its database
 connection back at the end. Each one that uses the database needs a connection: keep the pool larger than your Puma threads.
+
+### Waveforms on every core
+
+A player draws one bar for each piece of the song. The numbers come from a lot of plain Ruby math, which is what `go` is
+for. The class knows only a path, not a record:
+
+```ruby
+# app/models/waveform.rb
+# frozen_string_literal: true
+
+class Waveform
+  BARS = 160
+
+  def initialize(path) = @path = path
+
+  def peaks
+    samples = decode
+    size    = (samples.size / BARS.to_f).ceil
+    loud    = samples.each_slice(size).map { |slice| Math.sqrt(slice.sum { |s| s * s } / slice.size.to_f) }
+
+    loud.map { |value| (value / loud.max).round(3) }
+  end
+
+  private
+
+  def decode
+    sound, error, status = Open3.capture3(
+      'ffmpeg', '-v', 'error', '-i', @path, '-ac', '1', '-ar', '4000', '-f', 's16le', '-', binmode: true
+    )
+    raise "ffmpeg: #{error}" unless status.success?
+
+    sound.unpack('s<*')
+  end
+end
+```
+
+```ruby
+# app/models/album.rb
+class Album < ApplicationRecord
+  has_many :songs
+
+  def draw_waveforms
+    list  = songs.where(peaks: nil).to_a
+    paths = list.map(&:path)
+    peaks = Ract.all(paths.map { |path| Ract.go { Waveform.new(path).peaks } })
+
+    list.zip(peaks) { |song, bars| song.update!(peaks: bars) }
+  end
+end
+```
+
+The `go` block uses only `path`, a string. A block that used `song`, or a method of the album, would try to copy the
+record.
 
 ### Live views
 
@@ -252,21 +535,109 @@ inside `go` does not work, and a chan lives in one process: the cable is what re
 
 ## Sidekiq
 
+Sidekiq runs its jobs in threads, so a job that computes slows the other jobs of the process, and uses one core. With
+`go`, it uses all of them, and the other threads go on. `async def perform` is refused: the job would finish before the
+work.
+
+### One job, many songs
+
 ```ruby
-class SalesJob
+class WaveformsJob
   include Sidekiq::Job
   include Ract
 
-  def perform(folder)
-    totals = Ract.all((1..12).map { |month| go { total("#{folder}/#{month}.csv") } })
+  def perform(album_id)
+    songs = Song.where(album_id:, peaks: nil).to_a
+    paths = songs.map(&:path)
+    peaks = Ract.all(paths.map { |path| go { Waveform.new(path).peaks } })
 
-    Report.insert_all(totals.map.with_index(1) { |total, month| { month:, total: } })
+    songs.zip(peaks) { |song, bars| song.update!(peaks: bars) }
   end
 end
 ```
 
-An error in a `go` reaches `perform`, so Sidekiq retries as usual. `async def perform` is refused: the job would finish
-before the work.
+An error in a `go` reaches `perform`, so Sidekiq retries as usual. But one bad song also loses the work of the good ones.
+
+### Save each result as it is ready
+
+For long lists, save each song when it is done. The retry then does only what is missing:
+
+```ruby
+class WaveformsJob
+  include Sidekiq::Job
+  include Ract
+
+  CORES = 4
+
+  def perform(album_id)
+    songs = Song.where(album_id:, peaks: nil).pluck(:id, :path)
+    wg    = Ract.make(:wait_group)
+    slots = Ract.make(:chan, CORES)
+    ready = Ract.make(:chan, songs.size)
+
+    songs.each do |id, path|
+      wg.go do
+        slots << true
+        defer { slots.take }
+
+        ready << [id, Waveform.new(path).peaks]
+      end
+    end
+
+    close_after(wg, ready)
+    ready.each { |id, peaks| Song.find(id).update!(peaks:) }
+    wg.wait
+  end
+
+  private
+
+  def close_after(group, chan)
+    Ract.go do
+      group.wait
+    ensure
+      chan.close
+    end
+  end
+end
+```
+
+- `slots` keeps the work at one song per core, and the memory low.
+- `ready` has room for every song, so no task waits forever if a save fails.
+- The `go` blocks compute, and only `perform` talks to the database, with one connection.
+- The last `wg.wait` raises the first error, after the good songs are saved.
+
+### How many jobs together
+
+Each job above uses every core. Five of them together are slower than one after the other, so give this queue one thread:
+
+```ruby
+# config/initializers/sidekiq.rb
+Sidekiq.configure_server do |config|
+  config.capsule('cpu') do |capsule|
+    capsule.concurrency = 1
+    capsule.queues = ['cpu']
+  end
+end
+```
+
+And in the job, `sidekiq_options queue: 'cpu'`.
+
+## Go and Ract
+
+| Go | Ract |
+|---|---|
+| `go f(x)` | `go { f(x) }` |
+| `ch := make(chan int)` | `ch = Ract.make(:chan)` |
+| `make(chan int, 100)` | `Ract.make(:chan, 100)` |
+| `ch <- v` | `ch << v` |
+| `v := <-ch` | `v = ch.take` |
+| `v, ok := <-ch` | `v, ok = ch.receive` |
+| `for v := range ch` | `ch.each { \|v\| ... }` |
+| `close(ch)`, `len(ch)`, `cap(ch)` | `ch.close`, `ch.len`, `ch.cap` |
+| `var wg sync.WaitGroup` | `wg = Ract.make(:wait_group)` |
+| `wg.Go(f)`, `Add`, `Done`, `Wait` | `wg.go { ... }`, `wg.add`, `wg.done`, `wg.wait` |
+| `defer f()` | `defer { ... }` |
+| `select` | `Ract.select` |
 
 ## Good to know
 
