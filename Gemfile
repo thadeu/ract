@@ -4,14 +4,13 @@ source 'https://rubygems.org'
 
 gemspec
 
+gem 'actioncable', '~> 8.1'
+gem 'activejob', '~> 8.1'
+gem 'activerecord', '~> 8.1'
+gem 'railties', '~> 8.1'
 gem 'rake'
-
-group :test do
-  gem 'pry', '~> 0.15.2'
-  gem 'minitest', '~> 5.16'
-  gem 'minitest-reporters', '~> 1.6'
-  gem 'minitest-hooks'
-  gem 'rspec'
-  gem 'simplecov', '~> 0.22.0', require: false
-  gem 'simplecov-console', '~> 0.9.3', require: false
-end
+gem 'rspec'
+gem 'rubocop', require: false
+gem 'sidekiq'
+gem 'simplecov', require: false
+gem 'sqlite3'

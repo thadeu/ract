@@ -1,17 +1,25 @@
 # frozen_string_literal: true
 
-require 'support/simplecov_setup'
-require 'pry'
-require 'ract'
+if ENV['COV']
+  require 'simplecov'
 
-Dir[File.expand_path('support/**/*.rb', __dir__)].sort.each { |f| require f }
+  SimpleCov.start do
+    enable_coverage :branch
+    add_filter '/spec/'
+  end
+end
+
+require 'ract'
+require 'timeout'
+
+Dir[File.join(__dir__, 'support/**/*.rb')].each { |file| require file }
 
 RSpec.configure do |config|
-  config.example_status_persistence_file_path = '.rspec_status'
-  # config.order = 'random'
   config.disable_monkey_patching!
+  config.order = :random
+  Kernel.srand config.seed
 
-  config.expect_with :rspec do |c|
-    c.syntax = :expect
-  end
+  config.include Clock
+
+  config.around { |example| Timeout.timeout(20) { example.run } }
 end

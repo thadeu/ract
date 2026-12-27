@@ -1,13 +1,11 @@
 AllCops:
+  SuggestExtensions: false
   DisabledByDefault: false
   NewCops: enable
-  TargetRubyVersion: 3.4
+  TargetRubyVersion: 4.0
   Exclude:
     - 'vendor/**/*'
-    - 'bin/**/*'
-    - 'db/**/*'
     - 'tmp/**/*'
-    - 'node_modules/**/*'
 
 # Layout
 Layout/LineLength:
@@ -54,6 +52,27 @@ Style/TrailingCommaInArrayLiteral:
 Style/TrailingCommaInHashLiteral:
   EnforcedStyleForMultiline: consistent_comma
 
+Style/DocumentDynamicEvalDefinition:
+  Enabled: false
+
+# The modifier form cannot see the variables of `while ... in`.
+Style/WhileUntilModifier:
+  Enabled: false
+
+Style/SpecialGlobalVars:
+  Enabled: false
+
+Style/RescueModifier:
+  Exclude:
+    - 'spec/**/*'
+
+Style/Semicolon:
+  AllowAsExpressionSeparator: true
+
+# The gem asks for a release candidate, which TargetRubyVersion cannot say.
+Gemspec/RequiredRubyVersion:
+  Enabled: false
+
 # Metrics
 Metrics/AbcSize:
   Max: 20
@@ -82,3 +101,11 @@ Naming/MethodName:
 # Bundler
 Bundler/OrderedGems:
   Enabled: true
+
+Lint/UnreachableLoop:
+  Exclude:
+    - 'spec/**/*'
+
+Naming/PredicateMethod:
+  Exclude:
+    - 'spec/**/*'

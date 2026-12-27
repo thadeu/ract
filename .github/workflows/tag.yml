@@ -1,0 +1,63 @@
+name: Tag
+
+# Tags main and publishes a release once CI is green, when a commit since the
+# last tag has a subject like (the most recent one wins, merged commits count):
+#
+#   tag(patch): fix the select timeout
+#   tag(minor): add contexts
+#   tag(major): drop Ruby 4.1
+#   tag(1.0.0): first stable release
+#
+# The same commit changes lib/ract/version.rb to that version.
+
+on:
+  workflow_run:
+    workflows: [ CI ]
+    types: [ completed ]
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Read tag from the commit subjects
+        id: target
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)
+
+          target=$(git log --format=%s "${last:+$last..}HEAD" | sed -nE 's/^tag\((patch|minor|major|v?[0-9]+\.[0-9]+\.[0-9]+)\): .+/\1/p' | head -n1)
+
+          echo "value=$target" >> "$GITHUB_OUTPUT"
+
+      - name: Create and push the tag
+        id: tag
+        if: steps.target.outputs.value != ''
+        run: |
+          version=$(script/tag "${{ steps.target.outputs.value }}" HEAD | cut -d' ' -f1)
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Create the release
+        if: steps.tag.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*' "$VERSION^" 2>/dev/null || true)
+
+          git log --no-merges --format='- %s (%h)' "${previous:+$previous..}$VERSION" > notes.md
+
+          gem build ract.gemspec
+
+          gh release create "$VERSION" ract-*.gem --title "$VERSION" --notes-file notes.md --verify-tag

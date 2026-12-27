@@ -1,76 +1,100 @@
 # frozen_string_literal: true
 
 require 'ract/version'
-require 'ract/executor/isolated_abstract'
-require 'ract/executor/isolated_thread'
-require 'ract/class_methods'
-require 'ract/configuration'
-require 'ract/result'
-require 'ract/settled'
-require 'ract/async'
-require 'ract/ract'
+require 'ract/errors'
+require 'ract/scope'
+require 'ract/task'
+require 'ract/isolate'
+require 'ract/broker'
+require 'ract/broker/server'
+require 'ract/chan'
+require 'ract/wait_group'
+require 'ract/select'
+require 'ract/words'
 
-# A lightweight Promise implementation for Ruby
+# Go in Ruby: parallel blocks, background methods, chans and select.
 #
-# == Usage
+#   class Report
+#     include Ract
 #
-# You can use `Ract.new` or `Ract` to create a new promise
+#     def totals = Ract.all((1..12).map { |month| go { total(month) } })
 #
-#   Ract.new { 1 }
-#
-#   Ract { 1 }
-#
-# You can use `async` to define an async method
-#     class ComplexTask
-#       async def self.execute(...)
-#         new(...).execute
-#       end
-#
-#       def initialize(...)
-#       end
-#
-#       def execute
-#       end
-#
-#       async def call
-#         # your complex logic
-#       end
-#     end
-#
-# If you use with color async method, you must be use with suffix _async, for example:
-# This will create another method with _async suffix, to encapsulate the logic in a Thread
-#
-#    ComplexTask.call_async
-#
-#    ComplexTask.execute_async
-#
-# You can use `ract` or `go` to define a method that returns a promise
-#
-#   def call
-#     ract { 1 }
+#     async def rates = JSON.parse(Net::HTTP.get(RATES))
 #   end
-#
-#   def call
-#     go { 1 }
-#   end
-#
-#   def call
-#     Ract { 1 }
-#   end
-#
-# == Multiple Racts
-#
-# You can use `Ract.take` to perform multiple promises together
-#
-#   tasks = [ Ract { 1 }, Ract.new { 2 } ]
-#
-# Running your tasks using .take
-#
-#   result = Ract.take(tasks)
-#
-# after that you will have an array with results
-#
-#   p result -> [1, 2]
-#
-class Ract
+module Ract
+  MAKERS = { chan: Chan, wait_group: WaitGroup }.freeze
+
+  class << self
+    # Wraps the work of each `async def`. The Railtie sets it.
+    attr_writer :context
+
+    # Runs the block in parallel, in a Ractor, with a frozen copy of what it reads.
+    def go(&block)
+      work = Isolate.call(block)
+
+      spawn(work) { |job| Scope.settle(&job) }
+    end
+
+    # Waits for the tasks and returns their values, in order. Raises the first error.
+    def all(*tasks, timeout: nil)
+      tasks = tasks.flatten
+      other = tasks.find { |task| !task.is_a?(Task) }
+      raise ArgumentError, "Ract.all: expected tasks, got #{other.class}" if other
+
+      deadline = timeout && (now + timeout)
+
+      tasks.map { |task| task.value(timeout: deadline && [deadline - now, 0].max) }
+    end
+    alias take all
+
+    # make(:chan), make(:chan, 100) or make(:wait_group)
+    def make(kind, *)
+      maker = MAKERS[kind] or raise ArgumentError, "make: use :chan or :wait_group, not #{kind.inspect}"
+
+      maker.new(*)
+    end
+
+    # Waits for the first chan that is ready. With a block, each case has its own
+    # block. Without one, returns the case for a case/in.
+    def select(*items, **, &)
+      return Select.match(items, **) unless block_given?
+
+      Select.new.tap(&).run
+    end
+
+    # @api private
+    # Runs the block in a Thread. Every `async def` method calls it.
+    def background(&work)
+      work = @context.call(work) if Ractor.main? && @context
+
+      Task.new(Thread.new { Scope.settle(&work) })
+    end
+
+    # @api private
+    def spawn(*args, &)
+      Broker.current if Ractor.main?
+
+      runner = Ractor.new(args, Ractor.shareable_proc(&)) do |list, work|
+        Thread.current.report_on_exception = false
+
+        work.call(*list)
+      end
+
+      Task.new(runner)
+    end
+
+    private
+
+    def included(base)
+      base.include(Words)
+      base.extend(Words, Async)
+
+      # At the top level of a script, `async def` is called on main.
+      TOPLEVEL_BINDING.receiver.define_singleton_method(:async) { |name| Object.async(name) } if base == Object
+    end
+
+    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  end
 end
+
+require 'ract/railtie' if defined?(Rails::Railtie)
