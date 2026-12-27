@@ -50,17 +50,39 @@ func free(file int) float64 {
 	return read(file, func(c map[string]any) float64 { return c["price"].(float64) })
 }
 
-func round(work func(int) float64, parallel bool) {
+func serial(total func(int) float64) {
+	for file := range 8 {
+		total(file)
+	}
+}
+
+func parallel(total func(int) float64) {
 	var wg sync.WaitGroup
 
 	for file := range 8 {
-		if parallel {
-			wg.Go(func() { work(file) })
-		} else {
-			work(file)
-		}
+		wg.Go(func() { total(file) })
 	}
 
+	wg.Wait()
+}
+
+func channel(total func(int) float64) {
+	jobs := make(chan int, 8)
+	sums := make(chan float64, 8)
+	var wg sync.WaitGroup
+
+	for range 4 {
+		wg.Go(func() {
+			for file := range jobs {
+				sums <- total(file)
+			}
+		})
+	}
+
+	for file := range 8 {
+		jobs <- file
+	}
+	close(jobs)
 	wg.Wait()
 }
 
@@ -77,13 +99,14 @@ func main() {
 		work = free
 	}
 
+	round := map[string]func(func(int) float64){"serial": serial, "parallel": parallel, "channel": channel}[os.Args[2]]
 	rounds, _ := strconv.Atoi(os.Args[3])
 	times := make([]float64, rounds)
 
 	for i := range times {
 		runtime.GC()
 		start := time.Now()
-		round(work, os.Args[2] == "parallel")
+		round(work)
 		times[i] = float64(time.Since(start).Microseconds()) / 1000
 	}
 

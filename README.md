@@ -714,6 +714,54 @@ Ruby 4.1.0 with YJIT, 4 cores, Linux. Run them on your machine: the numbers chan
 the memory. With a struct, Go is a little faster, and Ract still uses less memory. This is `encoding/json` of Go 1.27
 against the C parser of Ruby. For math in the language itself, Go is much faster than Ruby.
 
+The same files with 4 workers and a channel, line by line in both languages. `total` reads a file and adds the prices:
+
+```go
+jobs := make(chan int, 8)
+sums := make(chan float64, 8)
+var wg sync.WaitGroup
+
+for range 4 {
+	wg.Go(func() {
+		for file := range jobs {
+			sums <- total(file)
+		}
+	})
+}
+
+for file := range 8 {
+	jobs <- file
+}
+close(jobs)
+wg.Wait()
+```
+
+```ruby
+jobs = Ract.make(:chan, 8)
+sums = Ract.make(:chan, 8)
+wg   = Ract.make(:wait_group)
+
+4.times do
+  wg.go do
+    jobs.each do |file|
+      sums << total(file)
+    end
+  end
+end
+
+8.times do |file|
+  jobs << file
+end
+jobs.close
+wg.wait
+```
+
+| | Time | Memory |
+|---|---|---|
+| **Ruby, Ract** | **187 ms** | **175 MB** |
+| Go, `map[string]any` | 423 ms | 336 MB |
+| Go, struct | 203 ms | 117 MB |
+
 `ruby bench/json/run.rb`
 
 ## Go and Ract

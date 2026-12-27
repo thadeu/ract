@@ -29,10 +29,31 @@ module Customers
   end
 end
 
+def channel
+  jobs = Ract.make(:chan, FILES)
+  sums = Ract.make(:chan, FILES)
+  wg   = Ract.make(:wait_group)
+
+  4.times do
+    wg.go do
+      jobs.each do |file|
+        sums << Customers.sum(file)
+      end
+    end
+  end
+
+  FILES.times do |file|
+    jobs << file
+  end
+  jobs.close
+  wg.wait
+end
+
 ROUNDS = {
   'ruby' => -> { FILES.times { |file| Customers.sum(file) } },
   'threads' => -> { Array.new(FILES) { |file| Thread.new { Customers.sum(file) } }.each(&:value) },
   'ract' => -> { Ract.all(Array.new(FILES) { |file| Ract.go { Customers.sum(file) } }) },
+  'channel' => -> { channel },
 }.freeze
 
 def now = Process.clock_gettime(Process::CLOCK_MONOTONIC, :float_millisecond)
@@ -78,5 +99,10 @@ else
     row('Go, `map[string]any`, goroutines', './go', 'map', 'parallel')
     row('Go, struct', './go', 'struct', 'serial')
     row('Go, struct, goroutines', './go', 'struct', 'parallel')
+
+    puts '', '| 4 workers and a channel | Time | Memory |', '|---|---|---|'
+    row('Ruby, Ract', *ruby, 'channel')
+    row('Go, `map[string]any`', './go', 'map', 'channel')
+    row('Go, struct', './go', 'struct', 'channel')
   end
 end
