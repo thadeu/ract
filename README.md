@@ -750,4 +750,4 @@ tag(minor): add contexts
 tag(1.0.0): first stable release
 ```
 
-Once CI is green, the version is tagged and a GitHub release is published with the gem.
+Once CI is green, the version is tagged, a GitHub release is published with the gem, and the gem goes to RubyGems.
