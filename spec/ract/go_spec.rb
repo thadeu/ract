@@ -7,6 +7,27 @@ RSpec.describe 'go' do
     expect(Ract.go { 6 * 7 }.value).to eq(42)
   end
 
+  describe 'ract, the other name of go' do
+    let(:shop) do
+      Class.new(Shop) do
+        def taxed(value) = ract { value * @tax }
+        def self.main? = ract { Ractor.main? }
+      end
+    end
+
+    it 'runs the block in parallel, with the variables of the object' do
+      expect([shop.new.taxed(5).value, shop.main?.value]).to eq([10, false])
+    end
+
+    it 'is private, as go is' do
+      expect { shop.new.ract { 1 } }.to raise_error(NoMethodError, /private method/)
+    end
+
+    it 'works at the top level, and next to the module' do
+      expect(Script.run('include Ract; puts ract { 6 * 7 }.value; p Ract')).to eq("42\nRact\n")
+    end
+  end
+
   it 'keeps nil and false as values' do
     expect([Ract.go { nil }.value, Ract.go { false }.value]).to eq([nil, false])
   end

@@ -8,8 +8,18 @@ module Ract
     def self.settle(&)
       [:ok, run(&)]
     rescue Exception => e # rubocop:disable Lint/RescueException
+      report(e)
+
       [:error, e]
     end
+
+    # As a Ruby thread does: without this, an error of a task that nobody waits for is lost.
+    def self.report(error)
+      return if !Thread.report_on_exception || error.is_a?(SystemExit)
+
+      warn "Ract: a task ended with an error\n#{error.full_message(highlight: false)}"
+    end
+    private_class_method :report
 
     def self.run
       deferred = Thread.current[KEY] = []

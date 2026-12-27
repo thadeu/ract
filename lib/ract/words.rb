@@ -6,6 +6,7 @@ module Ract
     private
 
     def go(&) = Ract.go(&)
+    alias ract go
 
     def defer(&block) = Scope.defer(block)
   end

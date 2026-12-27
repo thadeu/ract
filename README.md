@@ -42,7 +42,7 @@ bundle add ract
 
 | | Runs in | Use it to |
 |---|---|---|
-| `go { }` | a Ractor, in parallel | **compute**: parse, count, hash, resize |
+| `go { }`, or `ract { }` | a Ractor, in parallel | **compute**: parse, count, hash, resize |
 | `async def` | a Thread, in the background | **wait**: HTTP, database, files |
 
 Both start at once and return a task. `task.value` waits for it and returns the value, or raises the original error.
@@ -69,7 +69,8 @@ end
 ```
 
 - `Ract.all(tasks, timeout: 5)` and `task.value(timeout: 5)` raise `Ract::TimeoutError`. The work itself goes on.
-- An error waits in its task. Call `value`, or nobody sees it.
+- An error of a task goes to stderr at once, as with a Ruby thread, and `value` raises it. `Thread.report_on_exception = false`
+  turns the message off.
 - `async def` works with `private`, with `def self.` and with blocks. Inside a subclass, `super` returns a task.
 - Each `async def` call starts a thread. For thousands of calls, [limit how many run together](#limit-how-many-run-together).
 
@@ -83,7 +84,7 @@ The block reads local variables, `@variables` and methods, without passing anyth
 | Change a `@variable` or a list from outside | `FrozenError`: return the value instead |
 | Use an object that holds a file, a socket or a database record | `Ract::IsolationError`, which names the variable |
 | Use a variable that changes after it is set (`n += 1`) | `Ract::IsolationError`: copy it first, `value = n` |
-| Use a constant that is not frozen all the way down | `Ractor::IsolationError`: freeze it |
+| Use a constant that is not frozen all the way down | `Ractor::IsolationError`: freeze it. For strings, `# frozen_string_literal: true` is enough |
 | Use ActiveRecord | does not work: use `async def` |
 
 The whole object is copied when the block uses a `@variable` or a method of it. Use `go` in small classes.
@@ -271,6 +272,7 @@ before the work.
 
 - A message through a chan costs tens of microseconds, and a `go` about a hundred. Use them for work of a millisecond or more.
 - Work still running when the program ends is lost. Wait for it with `Ract.all` or `wg.wait`.
+- Some gems with C code do not run in a Ractor, or stop every Ractor while they work. Use `async def` for them, or another process.
 - After a `fork`, make new chans. The ones of the parent raise `Ract::Error`.
 
 ## Release
