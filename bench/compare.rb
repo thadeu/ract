@@ -100,7 +100,7 @@ def measure(mode, name)
 end
 
 def run(mode, name)
-  output, status = Open3.capture2(RbConfig.ruby, '--yjit', __FILE__, mode.to_s, name.to_s)
+  output, status = Open3.capture2(RbConfig.ruby, '--yjit', "#{__dir__}/compare.rb", mode.to_s, name.to_s)
   abort "#{mode} #{name} failed" unless status.success?
 
   output.to_f

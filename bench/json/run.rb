@@ -68,7 +68,7 @@ else
     Dir.chdir(folder)
     FILES.times { |file| Customers.write(file) }
 
-    ruby = [RbConfig.ruby, '--yjit', __FILE__]
+    ruby = [RbConfig.ruby, '--yjit', "#{__dir__}/run.rb"]
 
     puts '| | Time | Memory |', '|---|---|---|'
     row('Ruby', *ruby, 'ruby')
