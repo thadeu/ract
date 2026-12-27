@@ -13,13 +13,12 @@ module Ract
 
   # What `include Ract` adds to the class: `async def`.
   module Async
-    JOBS = ['Sidekiq::Job', 'ActiveJob::Base'].freeze
-    NAME = /\A[[:word:]]+[?!]?\z/
+    private
 
     # Makes the method run in the background and return a Task.
     def async(name)
-      owner = @ract_singleton == name ? singleton_class : self
       check_async(name)
+      owner = async_owner(name, caller_locations(1, 1).first)
 
       work = :"__async_#{owner.object_id}_#{name}"
       visibility = visibility_of(owner, name)
@@ -32,27 +31,29 @@ module Ract
       name
     end
 
-    def method_added(name)
-      @ract_singleton = nil
-      super
+    # `async def self.x` gives only the name. When the class has both, the line tells which one it is.
+    def async_owner(name, call)
+      return self unless own_method?(singleton_class, name)
+      return singleton_class unless own_method?(self, name)
+
+      line = singleton_class.instance_method(name).source_location.first(2)
+
+      line == [call.path, call.lineno] ? singleton_class : self
     end
 
-    def singleton_method_added(name)
-      @ract_singleton = name
-      super
+    def own_method?(owner, name)
+      owner.method_defined?(name, false) || owner.private_method_defined?(name, false)
     end
-
-    private
 
     def check_async(name)
-      raise ArgumentError, "async def #{name}: use a plain name" unless name.match?(NAME)
+      raise ArgumentError, "async def #{name}: use a plain name" unless name.match?(ASYNC_NAME)
       return unless name == :perform && job?
 
       raise ArgumentError, 'async def perform: the job would finish before the work. Use a plain def'
     end
 
     def job?
-      JOBS.any? { |job| Object.const_defined?(job) && self < Object.const_get(job) }
+      ASYNC_JOBS.any? { |job| Object.const_defined?(job) && self < Object.const_get(job) }
     end
 
     def visibility_of(owner, name)

@@ -208,6 +208,21 @@ RSpec.describe 'async def' do
     expect(names).to include(:work)
   end
 
+  it 'knows a private method from the class method with the same name' do
+    klass = Class.new do
+      include Ract
+
+      def self.load = :class
+      def run = load.value
+
+      private
+
+      async def load = :instance
+    end
+
+    expect([klass.load, klass.new.run]).to eq([:class, :instance])
+  end
+
   it 'adds nothing to the classes that do not include Ract' do
     expect([Object.new.respond_to?(:go, true), Class.new.respond_to?(:async, true)]).to eq([false, false])
   end

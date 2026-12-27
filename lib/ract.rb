@@ -24,6 +24,10 @@ require 'ract/words'
 module Ract
   MAKERS = { chan: Chan, wait_group: WaitGroup }.freeze
 
+  ASYNC_JOBS = ['Sidekiq::Job', 'ActiveJob::Base'].freeze
+  ASYNC_NAME = /\A[[:word:]]+[?!]?\z/
+  private_constant :MAKERS, :ASYNC_JOBS, :ASYNC_NAME
+
   class << self
     # Wraps the work of each `async def`. The Railtie sets it.
     attr_writer :context
@@ -85,12 +89,14 @@ module Ract
 
     private
 
-    def included(base)
+    # Adds only the words, and not Ract itself: its constants, as Ract::Task, would hide the ones of the app.
+    def append_features(base)
       base.include(Words)
-      base.extend(Words, Async)
+      return base.extend(Words, Async) unless base == Object
 
-      # At the top level of a script, `async def` is called on main.
-      TOPLEVEL_BINDING.receiver.define_singleton_method(:async) { |name| Object.async(name) } if base == Object
+      # At the top level, every class and every module gets them, and `async def` is called on main.
+      Module.include(Async)
+      TOPLEVEL_BINDING.receiver.define_singleton_method(:async) { |name| Object.__send__(:async, name) }
     end
 
     def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)

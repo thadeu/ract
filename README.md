@@ -30,6 +30,23 @@ end
 
 Twelve files, as many at the same time as you have cores, and the totals come back in order.
 
+### Every class, without `include`
+
+Ask for `ract/global` in the Gemfile, and every class and module of the app has `go`, `async def` and `defer`:
+
+```ruby
+gem 'ract', require: 'ract/global'
+```
+
+```ruby
+class SalesReport
+  def by_month = Ract.all((1..12).map { |month| go { total(month) } })
+end
+```
+
+It is optional. In a script, use `require 'ract/global'`. The words are private methods of `Object`, so a method or a
+column of yours with the same name wins. In a gem, prefer `include Ract`, which changes only your class.
+
 ## Table of contents
 
 - [Why?](#why)
@@ -117,7 +134,7 @@ bundle add ract
 Both start at once and return a task. `task.value` waits for it and returns the value. `Ract.all` does it for many tasks,
 in order, and `Ract.take` is the same method.
 
-`include Ract` gives both words to a class. In a script, or anywhere else, write `Ract.go { }`.
+`include Ract` gives both words to a class, and [`ract/global`](#every-class-without-include) to all of them. In a script, or anywhere else, write `Ract.go { }`.
 
 ## go
 
