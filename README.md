@@ -457,14 +457,14 @@ Or with blocks:
 ```ruby
 Ract.select do |on|
   on.take(jobs)   { |job| run(job) }
-  on.send(out, 7) { puts 'sent' }
+  on.put(out, 7)  { puts 'sent' }
   on.after(5)     { puts 'too slow' }
 end
 ```
 
 | | `case/in` | block |
 |---|---|---|
-| Send | `Ract.select([out, 7])`, `in [^out, :sent]` | `on.send(out, 7) { ... }` |
+| Send | `Ract.select([out, 7])`, `in [^out, :sent]` | `on.put(out, 7) { ... }` |
 | Do not wait | `default: true`, `in :default` | `on.default { ... }` |
 | Closed chan | `in { chan: ^jobs, ok: false }` | `on.take(jobs) { \|job, ok\| ... }` |
 

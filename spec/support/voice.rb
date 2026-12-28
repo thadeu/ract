@@ -54,7 +54,7 @@ class Voice
 
   def take_turn
     Ract.select do |on|
-      on.send(@turns, true) { nil }
+      on.put(@turns, true) { nil }
       on.default { raise Busy, 'every voice is taken' }
     end
   end
