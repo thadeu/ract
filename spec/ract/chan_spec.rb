@@ -119,6 +119,20 @@ RSpec.describe Ract::Chan do
       expect(found).to eq((0...300).to_a)
     end
 
+    it 'keeps a value that the broker already gave to an interrupted taker' do
+      ch = chan(2)
+      ch << 1 << 2
+      allow(Ract::Broker).to receive(:post).and_wrap_original do |post, *message|
+        post.call(*message)
+        sleep(0.05) # the answer is in the port by now
+        raise Interrupt
+      end
+
+      expect { ch.take }.to raise_error(Interrupt)
+      allow(Ract::Broker).to receive(:post).and_call_original
+      expect([ch.take, ch.take]).to eq([1, 2])
+    end
+
     it 'gives a returned value to the next one that waits' do
       ch = chan(1)
       ch << :kept
