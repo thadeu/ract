@@ -19,11 +19,18 @@ module Ract
         loop do
           port, action, *args = Ractor.receive
 
-          __send__(action, port, *args)
+          handle(port, action, args)
         end
       end
 
       private
+
+      # Every chan of the process lives here, so one bad message must not take the others down.
+      def handle(port, action, args)
+        __send__(action, port, *args)
+      rescue StandardError => e
+        answer(port, Failure.new("#{e.class}: #{e.message}")) if port
+      end
 
       def answer(port, message)
         port << message
@@ -68,8 +75,11 @@ module Ract
 
         order.each do |(action, id, value), index|
           result = action == :take ? take(@items[id]) : push(@items[id], value)
+          next unless result
 
-          return answer(port, [index, *result]) if result
+          delivered = answer(port, [index, *result])
+          give_back(nil, id, result.first) if !delivered && action == :take && result.last
+          return delivered
         end
 
         wait ? enqueue(port, cases) : answer(port, :default)
@@ -89,7 +99,7 @@ module Ract
 
       def cancel(port)
         request = @requests[port]
-        return unless request
+        return answer(port, :gone) unless request
 
         forget(request)
         answer(port, :timeout)
@@ -102,6 +112,13 @@ module Ract
         return [sender.value, true] if sender
 
         [nil, false] if chan.closed
+      end
+
+      # It was the oldest value, so it goes first. The buffer can be over its limit until the next take.
+      def give_back(_port, id, value)
+        chan = @items[id]
+
+        chan.buffer.unshift(value) unless deliver(chan, value)
       end
 
       def push(chan, value)

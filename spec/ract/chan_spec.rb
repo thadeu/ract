@@ -103,6 +103,31 @@ RSpec.describe Ract::Chan do
       expect(ch.take).to eq(:kept)
     end
 
+    it 'keeps every value, in order, when the takers are killed' do
+      ch = chan(300)
+      300.times { |n| ch << n }
+      ch.close
+      found = []
+
+      while found.size < 300
+        taker = Thread.new { found << ch.take }
+        sleep(rand * 0.0002)
+        taker.kill.join
+        break if ch.len.zero?
+      end
+
+      expect(found).to eq((0...300).to_a)
+    end
+
+    it 'gives a returned value to the next one that waits' do
+      ch = chan(1)
+      ch << :kept
+      port = Ractor::Port.new.tap(&:close)
+      ch.broker.send([port, :select, [[:take, ch.id]], true])
+
+      expect(ch.take).to eq(:kept)
+    end
+
     it 'tells the broker when a taker gives up' do
       allow(Ract::Broker).to receive(:notify).and_call_original
       Timeout.timeout(0.05) { chan.take } rescue nil
