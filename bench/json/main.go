@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"runtime"
@@ -12,15 +12,19 @@ import (
 	"time"
 )
 
-type address struct{ City, Zip string }
+type address struct {
+	City string `json:"city"`
+	Zip  string `json:"zip"`
+}
 
 type customer struct {
-	ID          int
-	Name, Email string
-	Price       float64
-	Active      bool
-	Tags        []string
-	Address     address
+	ID      int      `json:"id"`
+	Name    string   `json:"name"`
+	Email   string   `json:"email"`
+	Price   float64  `json:"price"`
+	Active  bool     `json:"active"`
+	Tags    []string `json:"tags"`
+	Address address  `json:"address"`
 }
 
 func read[T any](file int, price func(T) float64) float64 {
