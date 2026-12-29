@@ -7,7 +7,7 @@
 Go in Ruby: parallel blocks, background methods, chans, wait groups and select. No dependencies.
 
 [![CI](https://github.com/thadeu/ract/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/thadeu/ract/actions/workflows/ci.yml)
-[![Gem Version](https://badge.fury.io/rb/ract.svg)](https://badge.fury.io/rb/ract)
+[![Gem Version](https://badge.fury.io/rb/ract.svg?icon=si%3Arubygems)](https://badge.fury.io/rb/ract)
 
 ```ruby
 class SalesReport
