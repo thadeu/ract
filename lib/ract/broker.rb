@@ -6,6 +6,9 @@ module Ract
   module Broker
     LOCK = Mutex.new
 
+    # What the broker answers when it could not do what it was asked.
+    Failure = Data.define(:message)
+
     class << self
       def current
         return @ractor if @pid == Process.pid
@@ -20,7 +23,7 @@ module Ract
         port = Ractor::Port.new
         post(broker, port, *)
 
-        port.receive
+        check(port.receive)
       ensure
         port.close
       end
@@ -32,8 +35,11 @@ module Ract
 
         answer = after ? port.receive(timeout: [after, 0].max) : port.receive
         answer ||= cancel(broker, port)
+        finished = true
+
+        check(answer)
       ensure
-        notify(broker, port, :cancel) unless answer
+        abandon(broker, port, cases, answer) unless finished
         port.close
       end
 
@@ -56,6 +62,23 @@ module Ract
         @pid = Process.pid
       end
 
+      def check(answer)
+        raise Error, "the broker failed: #{answer.message}" if answer.is_a?(Failure)
+
+        answer
+      end
+
+      # A Timeout or a Thread#kill can interrupt us when the broker has already given us a value.
+      # Nobody is going to see that value anymore, so it goes back where it came from.
+      def abandon(broker, port, cases, answer)
+        # The broker does not outlive the process, so do not wait for it forever
+        answer ||= port.receive(timeout: 1) if notify(broker, port, :cancel)
+        return unless answer in [Integer => index, value, true]
+
+        action, id = cases[index]
+        notify(broker, nil, :give_back, id, value) if action == :take
+      end
+
       def cancel(broker, port)
         post(broker, port, :cancel)
         port.receive
@@ -64,6 +87,8 @@ module Ract
       def post(broker, *message)
         broker.send(message)
       rescue Ractor::ClosedError
+        raise Error, 'the broker of Ract has stopped' if broker.equal?(@ractor) && @pid == Process.pid
+
         raise Error, 'this chan or wait group was made before a fork. Make it in the new process'
       rescue Ractor::Error, TypeError => e
         raise IsolationError, "cannot send the value: #{e.message}"

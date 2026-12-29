@@ -45,6 +45,25 @@ RSpec.describe 'the process' do
     expect(output).to eq('this chan or wait group was made before a fork. Make it in the new process')
   end
 
+  it 'answers with an error, and goes on, when the broker cannot do what it was asked' do
+    ch = Ract.make(:chan, 1)
+
+    expect { Ract::Broker.ask(ch.broker, :size, -1) }.to raise_error(Ract::Error, /the broker failed: NoMethodError/)
+    expect { Ract::Broker.select(ch.broker, [[:take, -1]]) }.to raise_error(Ract::Error, /the broker failed/)
+    expect((ch << 1).take).to eq(1)
+  end
+
+  it 'does not blame a fork when the broker is gone' do
+    output = Script.run(<<~RUBY)
+      ch = Ract.make(:chan, 1)
+      ch.broker.send([NoMemoryError, :raise])
+      begin; ch.broker.join; rescue Ractor::RemoteError; end
+      begin; ch << 1; rescue Ract::Error => e; print e.message; end
+    RUBY
+
+    expect(output).to end_with('the broker of Ract has stopped')
+  end
+
   it 'explains a make in a Ractor before Ract started' do
     output = Script.run(<<~RUBY)
       print Ractor.new { Ract.make(:chan) rescue $!.message }.value

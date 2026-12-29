@@ -68,6 +68,21 @@ RSpec.describe Ract::WaitGroup do
     expect(group.done.wait).to be(group)
   end
 
+  it 'refuses an amount that is not a whole number, and keeps the count' do
+    ['1', nil, 1.5].each do |amount|
+      expect { group.add(amount) }.to raise_error(ArgumentError, "add: expected an Integer, got #{amount.class}")
+    end
+
+    expect(group.wait).to be(group)
+  end
+
+  it 'does not count a task that failed to start' do
+    allow(Ract).to receive(:spawn).and_raise(ThreadError, "can't create Thread")
+
+    expect { group.go { 1 } }.to raise_error(ThreadError)
+    expect(Timeout.timeout(2) { group.wait }).to be(group)
+  end
+
   it 'refuses a block that cannot be copied, and does not count it' do
     file = $stdout
 

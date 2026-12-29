@@ -16,10 +16,17 @@ module Ract
       work = Isolate.call(block)
       add
 
-      Ract.spawn(self, work) { |group, job| group.settle(job) }
+      begin
+        Ract.spawn(self, work) { |group, job| group.settle(job) }
+      rescue StandardError
+        done
+        raise
+      end
     end
 
     def add(amount = 1)
+      raise ArgumentError, "add: expected an Integer, got #{amount.class}" unless amount.is_a?(Integer)
+
       raise Error, 'negative wait group counter' if Broker.ask(@broker, :add, @id, amount) == :negative
 
       self
