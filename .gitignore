@@ -10,3 +10,6 @@
 /Gemfile.lock
 *.gem
 .rspec_status
+/docs/_site/
+/docs/.jekyll-cache/
+/docs/Gemfile.lock

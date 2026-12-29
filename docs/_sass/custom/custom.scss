@@ -1,0 +1,50 @@
+/* header: logo and name */
+.site-title {
+  gap: 0.625rem;
+  font-weight: 600;
+}
+
+.site-title img {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+/* menu: dark words, and red for the page that is open */
+.nav-list .nav-list-item .nav-list-link {
+  color: $grey-dk-250;
+
+  &:hover {
+    color: $link-color;
+    background-image: none;
+    background-color: rgba($link-color, 0.05);
+  }
+
+  &.active {
+    color: $link-color;
+    background-image: none;
+    background-color: rgba($link-color, 0.08);
+    box-shadow: inset -3px 0 0 $link-color;
+  }
+}
+
+/* code: a light border, and a red line on what an example prints */
+div.highlighter-rouge {
+  border: 1px solid $grey-lt-300;
+
+  div.highlight,
+  pre.highlight {
+    border: 0;
+  }
+}
+
+/* code: the height of a line follows the size of its letters, not of the text of the page */
+div.highlighter-rouge pre.highlight,
+div.highlighter-rouge pre.highlight code {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  tab-size: 4;
+}
+
+div.language-text {
+  border-left: 3px solid $link-color;
+}

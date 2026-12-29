@@ -1,0 +1,13 @@
+# frozen_string_literal: true
+
+# Only to see the site on your machine: bundle exec jekyll serve
+source 'https://rubygems.org'
+
+gem 'bigdecimal'
+gem 'jekyll', '~> 4.4'
+gem 'jekyll-include-cache'
+gem 'jekyll-relative-links'
+gem 'jekyll-remote-theme'
+gem 'jekyll-seo-tag'
+gem 'jekyll-sitemap'
+gem 'webrick'

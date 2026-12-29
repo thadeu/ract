@@ -1,0 +1,40 @@
+title: Ract
+description: "Go in Ruby: parallel blocks, background methods, chans, wait groups and select"
+
+# With a domain of its own: url https://ract.dev, baseurl "", and a CNAME file with ract.dev
+url: https://thadeu.github.io
+baseurl: /ract
+
+remote_theme: just-the-docs/just-the-docs@v0.12.0
+logo: /assets/ract.png
+color_scheme: ract
+
+# The menu is the sidebar on the left. `nav_order` in each page gives its place
+defaults:
+  - scope:
+      path: ''
+      type: pages
+    values:
+      layout: default
+
+plugins:
+  - jekyll-include-cache
+  - jekyll-remote-theme
+  - jekyll-relative-links
+  - jekyll-seo-tag
+  - jekyll-sitemap
+
+exclude:
+  - Gemfile
+  - Gemfile.lock
+
+aux_links:
+  GitHub: https://github.com/thadeu/ract
+  RubyGems: https://rubygems.org/gems/ract
+
+gh_edit_link: true
+gh_edit_link_text: Edit this page on GitHub
+gh_edit_repository: https://github.com/thadeu/ract
+gh_edit_branch: main
+gh_edit_source: docs
+gh_edit_view_mode: edit

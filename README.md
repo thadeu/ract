@@ -47,6 +47,8 @@ end
 It is optional. In a script, use `require 'ract/global'`. The words are private methods of `Object`, so a method or a
 column of yours with the same name wins. In a gem, prefer `include Ract::Async`, which changes only your class.
 
+**New here?** The [documentation](docs/README.md) teaches Ract step by step, with examples that run.
+
 ## Table of contents
 
 - [Why?](#why)
