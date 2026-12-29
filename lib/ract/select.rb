@@ -11,7 +11,7 @@ module Ract
     # Each item is a chan to take from, or [chan, value] to send.
     def self.match(items, after: nil, default: false)
       select = new
-      items.each { |chan, *value| value.empty? ? select.take(chan) : select.send(chan, *value) }
+      items.each { |chan, *value| value.empty? ? select.take(chan) : select.put(chan, *value) }
 
       select.after(after) if after
       select.default if default
@@ -28,7 +28,8 @@ module Ract
 
     def take(chan, &) = add(chan, [:take], &)
 
-    def send(chan, value, &) = add(chan, [:send, value], &)
+    def put(chan, value, &) = add(chan, [:send, value], &)
+    alias send put
 
     def after(seconds, &block)
       @options[:after] = seconds

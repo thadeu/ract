@@ -93,8 +93,12 @@ RSpec.describe 'Ract.select' do
     end
 
     it 'sends' do
-      expect(Ract.select { |on| on.send(jobs, 7) { :sent } }).to eq(:sent)
+      expect(Ract.select { |on| on.put(jobs, 7) { :sent } }).to eq(:sent)
       expect(jobs.take).to eq(7)
+    end
+
+    it 'still accepts send, the first name of put' do
+      expect(Ract.select { |on| on.send(jobs, 7) { :sent } }).to eq(:sent)
     end
 
     it 'does not mix the value :sent with a send' do
@@ -105,8 +109,8 @@ RSpec.describe 'Ract.select' do
 
     it 'keeps the block of each case on the same chan' do
       full = chan(1)
-      expect(Ract.select { |on| on.take(full) { :take } && on.send(full, 1) { :send } }).to eq(:send)
-      expect(Ract.select { |on| on.take(full) { :take } && on.send(full, 1) { :send } }).to eq(:take)
+      expect(Ract.select { |on| on.take(full) { :take } && on.put(full, 1) { :send } }).to eq(:send)
+      expect(Ract.select { |on| on.take(full) { :take } && on.put(full, 1) { :send } }).to eq(:take)
     end
 
     it 'runs after and default' do
@@ -118,7 +122,7 @@ RSpec.describe 'Ract.select' do
       jobs << 1
 
       expect(Ract.select { |on| on.take(jobs) }).to be_nil
-      expect(Ract.select { |on| on.send(jobs, 1) }).to be_nil
+      expect(Ract.select { |on| on.put(jobs, 1) }).to be_nil
       expect(Ract.select { |on| on.take(done) && on.after(0) }).to be_nil
     end
 
