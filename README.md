@@ -80,6 +80,7 @@ column of yours with the same name wins. In a gem, prefer `include Ract::Async`,
   - [Reading JSON, next to Go](#reading-json-next-to-go)
 - [Go and Ract](#go-and-ract)
 - [Good to know](#good-to-know)
+- [Contrib](#contrib)
 - [Release](#release)
 
 ## Why?
@@ -789,6 +790,12 @@ wg.wait
 - Work still running when the program ends is lost. Wait for it with `Ract.all` or `wg.wait`.
 - Some gems with C code do not run in a Ractor, or stop every Ractor while they work. Use `async def` for them, or another process.
 - After a `fork`, make new chans. The ones of the parent raise `Ract::Error`.
+
+## Contrib
+
+Ract stays small. What connects it to another library, or is useful but too specific, goes to
+[ract-contrib](https://github.com/thadeu/ract-contrib), a gem made by the community. It has no contrib yet:
+[propose the first one](https://github.com/thadeu/ract-contrib/issues/new?template=contrib.yml).
 
 ## Release
 
