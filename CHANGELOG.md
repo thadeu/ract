@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.1 (2026-12-28)
+
+- A bad message does not stop the broker anymore: the caller gets a `Ract::Error`, and every other chan goes on.
+- `wg.add` accepts only an Integer.
+- A `take` interrupted by `Thread#kill` or `Timeout` does not lose its value: it goes back to the front of the chan.
+- `wg.go` does not count a task that failed to start, so `wg.wait` does not wait forever.
+- The "made before a fork" error shows only after a fork.
+- `on.put(chan, value)` in a `Ract.select` block. `on.send` still works.
+
 ## 1.0.0 (2026-12-27)
 
 A new gem, made to write Ruby as simply as Go. Nothing of 0.3 was kept, except `async def` and `Ract.all`/`Ract.take`.
