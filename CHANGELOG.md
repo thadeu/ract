@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2026-12-30)
 
 - `Ract.context(timeout: 5)` tells many tasks to stop, after a time or with `cancel`. `ctx.take`, `ctx.put`, `ctx.each`, `ctx.sleep` and
   `ctx.check` raise `Ract::Canceled` or `Ract::DeadlineExceeded` when it ends.
