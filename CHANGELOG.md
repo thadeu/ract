@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A task interrupted by `Thread#kill` or `Timeout` while it asks a context does not miss its end.
+
 ## 1.1.0 (2026-12-30)
 
 - `Ract.context(timeout: 5)` tells many tasks to stop, after a time or with `cancel`. `ctx.take`, `ctx.put`, `ctx.each`, `ctx.sleep` and

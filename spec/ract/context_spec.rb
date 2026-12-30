@@ -337,6 +337,36 @@ RSpec.describe Ract::Context do
     expect(output).to include('made before a fork')
   end
 
+  it 'still knows that it ended when a thread is interrupted as it hears why' do
+    output = Script.run(<<~RUBY)
+      Killed = Class.new(Exception)
+
+      # Interrupts the thread right after the port gave the reason
+      Ractor::Port.prepend(Module.new do
+        def receive(timeout: nil)
+          super.tap do |found|
+            target = Thread.current
+            Thread.new { target.raise(Killed) }.join if timeout == 0 && found
+          end
+        end
+      end)
+
+      context = Ract.context
+      context.check
+      context.cancel
+
+      begin
+        context.canceled?
+      rescue Killed
+        print 'interrupted, '
+      end
+
+      print context.canceled?
+    RUBY
+
+    expect(output).to eq('interrupted, true')
+  end
+
   it 'can be canceled by a signal' do
     output = Script.run(<<~RUBY)
       context = Ract.context

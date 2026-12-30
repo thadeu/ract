@@ -30,9 +30,18 @@ module Ract
           @pid = Process.pid
 
           found = @known[context] ||= yield
-          found = @known[context] = found.receive(timeout: 0) || found if found.is_a?(Ractor::Port)
+          found = hear(context, found) if found.is_a?(Ractor::Port)
 
           found unless found.is_a?(Ractor::Port)
+        end
+      end
+
+      private
+
+      # The broker says it only once, so an interrupt has to wait until we keep it. This never blocks.
+      def hear(context, port)
+        Thread.handle_interrupt(Object => :never) do
+          @known[context] = port.receive(timeout: 0) || port
         end
       end
     end
