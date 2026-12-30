@@ -38,6 +38,7 @@ back to you.
 - [Chans](chans.md) carry values from one task to another.
 - [Wait groups](wait-groups.md) wait for many tasks.
 - [Select](select.md) waits for the first of many chans.
+- [Contexts](contexts.md) tell many tasks to stop, at a time or by hand.
 - [Patterns](patterns.md): a pool of workers, a limit, a pipeline and others, ready to copy.
 
 ## In your app

@@ -50,6 +50,13 @@ to one second for the broker to say if there was a value.
 
 One bad message does not stop the broker. It answers with a `Ract::Error` to the task that asked, and the other chans go on.
 
+## What happens in a context
+
+A context is a chan too, its `done`, that nobody sends to. The broker closes it, and the ones made from it, on `cancel` or when the time
+comes. The broker does not wait for that time: it is only how long it listens for the next message.
+
+Each Ractor hears once from the broker how a context ended, and keeps it. So `ctx.check` in a loop sends no message.
+
 ## Fork
 
 A fork copies the process, but not its other Ractors. The new process has no broker, so the chans of the parent do not work there, and

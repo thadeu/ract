@@ -14,7 +14,36 @@ nav_order: 15
 | `Ract.take(*tasks, timeout: nil)` | the same method as `Ract.all` |
 | `Ract.make(:chan, size = 0)` | makes a [chan](#chan) |
 | `Ract.make(:wait_group)` | makes a [wait group](#wait-group) |
+| `Ract.context(timeout: nil, deadline: nil, cause: nil, values: {})` | makes a [context](#context) |
 | `Ract.select(*cases, after: nil, default: false)` | waits for the first case. See [select](#select) |
+
+## Context
+
+`Ract.context` and `ctx.with` take these options. With a block, they cancel the context at its end, and return the value of the block.
+
+| Option | Does |
+|---|---|
+| `timeout:` | ends it after some seconds |
+| `deadline:` | ends it at a `Time`. Use one of the two |
+| `cause:` | the error that says why, when the time ended it |
+| `values:` | a Hash that `ctx[:key]` reads |
+
+| Method | Does |
+|---|---|
+| `with(...)` | makes a context that ends with this one, or before |
+| `detach(...)` | makes one with the same values, that goes on when this one ends |
+| `cancel(cause = nil)` | ends it, and all that was made from it. Only the first call counts |
+| `check` | raises `Ract::Canceled` or `Ract::DeadlineExceeded` when it ended |
+| `canceled?` | `true` when it ended, for any reason |
+| `error` | the error that `check` raises, or `nil` |
+| `cause` | why it ended: what `cancel` or `cause:` got, or else the error |
+| `take(ch)`, `receive(ch)`, `each(ch) { }`, `put(ch, value)`, `sleep(seconds)` | wait, and raise when it ends |
+| `done` | a [chan](#chan) that closes when it ends, for a select |
+| `deadline`, `remaining` | when it ends, and how many seconds are left. `nil` without a limit |
+| `ctx[:key]` | one of its values, or `nil` |
+| `on_cancel { }` | runs the block in the background when it ends. Returns a hook |
+| `hook.stop` | `true` if the block will not run anymore |
+| `hook.wait` | waits for the end of the block |
 
 ## Ract::Async
 
@@ -84,5 +113,7 @@ A send to a closed chan raises `Ract::Closed`.
 | `Ract::Closed` | `Ract::Error` |
 | `Ract::IsolationError` | `Ract::Error` |
 | `Ract::TimeoutError` | `Ract::Error` |
+| `Ract::Canceled` | `Ract::Error` |
+| `Ract::DeadlineExceeded` | `Ract::TimeoutError` |
 
 [When each one happens](errors.md#the-errors-of-ract).

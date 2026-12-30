@@ -24,6 +24,7 @@ invalid value for Integer(): "ten"
 ```
 
 The error also goes to stderr when it happens, as with a Ruby thread. So you see it even when nobody asks for the value.
+Only `Ract::Canceled` stays quiet, because someone asked for it.
 `Thread.report_on_exception = false` turns that off.
 
 ### When one of many fails
@@ -68,8 +69,8 @@ not ready after 0.05s
 :done
 ```
 
-As the example shows, **the timeout does not stop the work**. It only stops the wait. To stop a loop from outside, see
-[stop a task](patterns.md#stop-a-task).
+As the example shows, **the timeout does not stop the work**. It only stops the wait. To stop the work too, use a
+[context](contexts.md).
 
 ## defer
 
@@ -118,6 +119,8 @@ All of them are a `Ract::Error`:
 | Error | When |
 |---|---|
 | `Ract::TimeoutError` | `value` or `Ract.all` passed its `timeout:` |
+| `Ract::Canceled` | someone canceled the [context](contexts.md) |
+| `Ract::DeadlineExceeded` | the context passed its time. It is a `Ract::TimeoutError` too |
 | `Ract::Closed` | a send to a closed chan, or a second `close` |
 | `Ract::IsolationError` | something cannot be copied into a `go` block or into a chan |
 

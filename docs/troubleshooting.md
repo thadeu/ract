@@ -102,6 +102,20 @@ program first, or use `go` instead of `Ractor.new`.
 
 `ArgumentError`. `wg.add` got something like `'1'` or `nil`. Convert it first, or use `wg.go`, which counts for you.
 
+## "context canceled" or "context deadline exceeded after 5s"
+
+`Ract::Canceled` or `Ract::DeadlineExceeded`. The work used a [context](contexts.md) that ended. The `cause` of the error says why, if someone
+gave a reason. A context made with a block also ends with the block, so a task that uses it later gets `Ract::Canceled`.
+
+## "done: only the context closes this chan"
+
+`Ract::Error`. `ctx.done` is only to wait for. To end the context, call `ctx.cancel`. A select that sends to it raises `ArgumentError`.
+
+## "context: the timeout must be a number of seconds"
+
+`ArgumentError`. `timeout:` takes seconds, `deadline:` takes a `Time`, and only one of them. `cause:` takes an error, such as
+`IOError.new('slow')`, and needs one of the two.
+
 ## "the broker failed" or "the broker of Ract has stopped"
 
 `Ract::Error`. The part of Ract that owns the chans could not do what it was asked, or is gone. Your code should not be able to cause this,

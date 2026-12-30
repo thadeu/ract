@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `Ract.context(timeout: 5)` tells many tasks to stop, after a time or with `cancel`. `ctx.take`, `ctx.put`, `ctx.each`, `ctx.sleep` and
+  `ctx.check` raise `Ract::Canceled` or `Ract::DeadlineExceeded` when it ends.
+
 ## 1.0.1 (2026-12-28)
 
 - A bad message does not stop the broker anymore: the caller gets a `Ract::Error`, and every other chan goes on.

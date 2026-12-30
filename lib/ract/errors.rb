@@ -11,4 +11,10 @@ module Ract
 
   # `value` or `Ract.all` passed its timeout.
   class TimeoutError < Error; end
+
+  # Someone canceled the context.
+  class Canceled < Error; end
+
+  # The context passed its timeout or its deadline.
+  class DeadlineExceeded < TimeoutError; end
 end

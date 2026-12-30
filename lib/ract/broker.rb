@@ -28,6 +28,23 @@ module Ract
         port.close
       end
 
+      # Like ask, for a message that ends with an error. One that cannot be copied goes as its text.
+      def report(broker, *, error)
+        ask(broker, *, error)
+      rescue IsolationError
+        raise unless error
+
+        plain = Error.new("#{error.class}: #{error.message}").tap { it.set_backtrace(error.backtrace) }
+        ask(broker, *, plain)
+      end
+
+      # Like ask, but the port stays open: the broker sends one more message when the context ends.
+      def watch(broker, port, id)
+        post(broker, port, :watch, id)
+
+        check(port.receive)
+      end
+
       # Waits for the first case that is ready. A case is [:take, id] or [:send, id, value].
       def select(broker, cases, after: nil, default: false)
         port = Ractor::Port.new

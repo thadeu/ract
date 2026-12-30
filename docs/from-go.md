@@ -22,6 +22,12 @@ The words are the same, and most of the rules too.
 | `defer f()` | `defer { }` |
 | `select` | `Ract.select` |
 | `case <-time.After(d)` | `after: 5` |
+| `context.Background()` | `Ract.context` |
+| `context.WithCancel`, `WithTimeout`, `WithDeadline`, `WithValue` | `ctx.with`, with `timeout:`, `deadline:` or `values:` |
+| `defer cancel()` | the end of the block of `with` |
+| `cancel(cause)`, `context.Cause(ctx)`, `ctx.Err()` | `ctx.cancel(error)`, `ctx.cause`, `ctx.error` |
+| `select` with `case <-ctx.Done()` | `ctx.take(ch)`, `ctx.put(ch, v)`, or `ctx.done` in a `Ract.select` |
+| `context.AfterFunc`, `context.WithoutCancel` | `ctx.on_cancel { }`, `ctx.detach` |
 
 ## The same program
 
@@ -87,6 +93,7 @@ puts squares.each.sum
 - **A message is heavier too**, tens of microseconds. Send slices.
 - **`defer` belongs to the task**, not to the method. It runs when the `go` or the `async def` ends.
 - **There is no deadlock detector.** Go stops with "all goroutines are asleep". Here, the program waits.
-- **There is no `context` yet.** It is in discussion in [#5](https://github.com/thadeu/ract/pull/5). Until then, to stop a task, [close a chan](patterns.md#stop-a-task).
+- **A context comes first.** When a value and the end of the context are both ready, `select` in Go picks one at random. `ctx.take` always
+  raises. [More about contexts](contexts.md).
 - **To wait, there is another word.** Goroutines do both jobs. In Ruby, `go` is for work that computes, and
   [async def](async-def.md) for work that waits.
