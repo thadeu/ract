@@ -45,4 +45,17 @@ RSpec.describe 'an error that nobody waits for' do
 
     expect(output).to eq('')
   end
+
+  it 'is quiet when the work was told to stop, but not when it was too slow' do
+    output = Script.run(<<~RUBY)
+      { left: Ract.context, slow: Ract.context(timeout: 0.05) }.each do |name, ctx|
+        task = Ract.go { ctx.sleep(60) }
+        ctx.cancel if name == :left
+        task.value rescue puts "\#{name}: \#{$!.class}"
+      end
+    RUBY
+
+    expect(output).to include('left: Ract::Canceled', 'slow: Ract::DeadlineExceeded')
+    expect(output.scan(/ended with an error\n.*(Ract::\w+)/)).to eq([['Ract::DeadlineExceeded']])
+  end
 end

@@ -4,6 +4,8 @@ module Ract
   module Broker
     # The side that answers, inside the Ractor.
     class Server
+      include Contexts
+
       Chan = Struct.new(:limit, :buffer, :takers, :senders, :closed)
       Group = Struct.new(:running, :failure, :waiters)
       Request = Struct.new(:port, :waiters)
@@ -11,14 +13,21 @@ module Ract
 
       def initialize
         @items = {}
+        @contexts = {}
+        @timers = Contexts::Timers.new
         @requests = {}.compare_by_identity
         @last_id = 0
       end
 
       def run
-        loop do
-          port, action, *args = Ractor.receive
+        inbox = Ractor.current.default_port
 
+        loop do
+          message = inbox.receive(timeout: @timers.pause(Contexts.now))
+          expire
+          next unless message
+
+          port, action, *args = message
           handle(port, action, args)
         end
       end
@@ -44,7 +53,12 @@ module Ract
         answer(port, @last_id)
       end
 
-      def free(_port, id) = @items.delete(id)
+      def free(_port, id)
+        context = @contexts.delete(id)
+        leave(context) if context
+
+        @items.delete(id)
+      end
 
       def make_chan(port, limit) = store(port, Chan.new(limit, [], queue, queue, false))
 
@@ -58,10 +72,14 @@ module Ract
         chan = @items[id]
         return answer(port, :closed) if chan.closed
 
+        shut(chan)
+        answer(port, :ok)
+      end
+
+      def shut(chan)
         chan.closed = true
         finish(chan.takers, nil, false)
         finish(chan.senders, :closed, false)
-        answer(port, :ok)
       end
 
       def finish(waiters, value, open)

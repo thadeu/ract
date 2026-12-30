@@ -67,6 +67,7 @@ column of yours with the same name wins. In a gem, prefer `include Ract::Async`,
   - [Limit how many run together](#limit-how-many-run-together)
   - [Wait group and chan together](#wait-group-and-chan-together)
 - [Select](#select)
+- [Contexts](#contexts)
 - [Rails](#rails)
   - [A page with many slow sources](#a-page-with-many-slow-sources)
   - [Waveforms on every core](#waveforms-on-every-core)
@@ -241,7 +242,8 @@ end
 
 - The error also goes to stderr at once, as with a Ruby thread, so you see it even when nobody calls `value`.
   `Thread.report_on_exception = false` turns the message off.
-- `Ract.all(tasks, timeout: 5)` and `task.value(timeout: 5)` raise `Ract::TimeoutError`. The work itself goes on.
+- `Ract.all(tasks, timeout: 5)` and `task.value(timeout: 5)` raise `Ract::TimeoutError`. The work itself goes on:
+  to stop it too, use a [context](#contexts).
 
 `defer` runs at the end of the `go` or of the `async def`, even after an error. The last one runs first:
 
@@ -470,6 +472,27 @@ end
 | Send | `Ract.select([out, 7])`, `in [^out, :sent]` | `on.put(out, 7) { ... }` |
 | Do not wait | `default: true`, `in :default` | `on.default { ... }` |
 | Closed chan | `in { chan: ^jobs, ok: false }` | `on.take(jobs) { \|job, ok\| ... }` |
+
+## Contexts
+
+A context tells many tasks to stop: after a time, or when someone calls `cancel`. With a block, it is also canceled at the
+end of the block, so nobody is left behind:
+
+```ruby
+numbers = Ract.make(:chan)
+
+Ract.context(timeout: 5) do |ctx|
+  4.times { Ract.go { 1.step { |n| ctx.put(numbers, n) } } }
+
+  ctx.each(numbers).find { |n| n > 100 }
+end
+```
+
+`ctx.take`, `ctx.put`, `ctx.each` and `ctx.sleep` raise `Ract::Canceled` or `Ract::DeadlineExceeded` when the context ends.
+A loop that computes calls `ctx.check`. The work has to ask: a `go` block that never uses the context does not stop.
+
+`ctx.with(timeout: 2)` makes a stricter one inside, and `ctx.on_cancel { ... }` stops what knows nothing of contexts.
+[More about contexts](docs/contexts.md).
 
 ## Rails
 
@@ -783,6 +806,12 @@ wg.wait
 | `wg.Go(f)`, `Add`, `Done`, `Wait` | `wg.go { ... }`, `wg.add`, `wg.done`, `wg.wait` |
 | `defer f()` | `defer { ... }` |
 | `select` | `Ract.select` |
+| `context.Background()` | `Ract.context` |
+| `context.WithCancel`, `WithTimeout`, `WithDeadline`, `WithValue` | `ctx.with`, with `timeout:`, `deadline:` or `values:` |
+| `defer cancel()` | the end of the block of `with` |
+| `cancel(cause)`, `context.Cause(ctx)`, `ctx.Err()` | `ctx.cancel(error)`, `ctx.cause`, `ctx.error` |
+| `select` with `case <-ctx.Done()` | `ctx.take(ch)`, `ctx.put(ch, v)`, or `ctx.done` in a `Ract.select` |
+| `context.AfterFunc`, `context.WithoutCancel` | `ctx.on_cancel { ... }`, `ctx.detach` |
 
 ## Good to know
 

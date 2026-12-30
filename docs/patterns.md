@@ -149,9 +149,23 @@ THREE
 
 ## Stop a task
 
-> Contexts, with deadlines and cancellation as in Go, are in discussion in [#5](https://github.com/thadeu/ract/pull/5).
+Nothing stops a task by force. The task has to ask. A [context](contexts.md) does it for you, also with a time limit:
 
-Nothing stops a task by force. The task has to ask. A closed chan is always ready, so closing one tells every task that looks at it:
+```ruby
+numbers = Ract.make(:chan)
+
+Ract.context do |ctx|
+  Ract.go { 1.step { |number| ctx.put(numbers, number) } }
+
+  p Array.new(3) { numbers.take }
+end
+```
+
+```text
+[1, 2, 3]
+```
+
+When the task has something to say at the end, use a chan. A closed one is always ready, so closing it tells every task that looks at it:
 
 ```ruby
 numbers = Ract.make(:chan)

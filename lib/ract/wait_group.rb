@@ -42,22 +42,13 @@ module Ract
     end
 
     def settle(work)
-      Scope.settle(&work).tap { |status, result| report(result) if status == :error }
+      Scope.settle(&work).tap do |status, result|
+        Broker.report(@broker, :fail, @id, result) if status == :error
+      end
     ensure
       done
     end
 
     def inspect = "#<#{self.class} #{@id}>"
-
-    private
-
-    # An error that holds something that cannot be copied goes as its text.
-    def report(error)
-      Broker.ask(@broker, :fail, @id, error)
-    rescue IsolationError
-      plain = Error.new("#{error.class}: #{error.message}").tap { it.set_backtrace(error.backtrace) }
-
-      Broker.ask(@broker, :fail, @id, plain)
-    end
   end
 end

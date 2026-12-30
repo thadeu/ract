@@ -15,7 +15,10 @@ module Ract
 
     # As a Ruby thread does: without this, an error of a task that nobody waits for is lost.
     def self.report(error)
-      return if !Thread.report_on_exception || error.is_a?(SystemExit)
+      return unless Thread.report_on_exception
+
+      # Whoever canceled the work knows that it ends
+      return if error.is_a?(SystemExit) || error.is_a?(Canceled)
 
       warn "Ract: a task ended with an error\n#{error.full_message(highlight: false)}"
     end
